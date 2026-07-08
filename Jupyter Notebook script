@@ -1,0 +1,379 @@
+# ============================================================================
+# Data processing of River water Surveys for GraphPad Prism data visualisation
+# ============================================================================
+
+import pandas as pd
+import numpy as np
+
+# ------------------------------------------------------------
+# LOAD DATA 
+# ------------------------------------------------------------
+
+df = pd.read_csv(Enter filepath here)
+
+writer = pd.ExcelWriter(
+    "RiverSurvey_Data.xlsx",
+    engine="openpyxl"
+)
+
+# Save raw data exactly as entered
+df.to_excel(writer, sheet_name="Raw_Data_Cleaned", index=False)
+
+# =============================================================================
+# Master codebook for single choice questions - based on how data was entered
+# =============================================================================
+
+codebook = {
+
+"sex": {
+    1: "Male",
+    2: "Female",
+    3: "Other",
+    4: "Prefer not to say"
+},
+
+"age_range": {
+    1: "18–25",
+    2: "25–30",
+    3: "30–40",
+    4: "40–50",
+    5: "Older than 50",
+    6: "Prefer not to say"
+},
+
+"q1_use_river_if_municipal_available": {
+    1: "Yes always",
+    2: "Yes sometimes",
+    0: "No"
+},
+
+"q2_past12m_household_use_river": {
+    1: "Yes",
+    0: "No",
+    9: "Unsure"
+},
+
+"q7_belief_skin_safe": {
+    1: "Strongly disagree",
+    2: "Disagree",
+    3: "Neutral",
+    4: "Agree",
+    5: "Strongly agree"
+},
+
+"q8_concern_people_contact": {
+    1: "Strongly disagree",
+    2: "Disagree",
+    3: "Neutral",
+    4: "Agree",
+    5: "Strongly agree"
+},
+
+"q9_pollution_events_frequent": {
+    1: "Strongly disagree",
+    2: "Disagree",
+    3: "Neutral",
+    4: "Agree",
+    5: "Strongly agree"
+},
+
+"q10_flood_infrastructure_affects_supply": {
+    1: "Yes always",
+    2: "Yes sometimes",
+    0: "No",
+    9: "Unsure"
+},
+
+"q11_sewer_overflow_concern": {
+    1: "Not concerned",
+    2: "Slightly concerned",
+    3: "Moderately concerned",
+    4: "Very concerned",
+    5: "Extremely concerned"
+},
+
+"q13_large_gatherings_frequency": {
+    1: "Weekly or more",
+    2: "Monthly",
+    3: "Several times per year",
+    4: "Once per year",
+    5: "Never/rarely"
+},
+
+"q14_visitors_use_river_during_gatherings": {
+    1: "Yes frequently",
+    2: "Yes sometimes",
+    0: "No",
+    9: "Don't know"
+},
+
+"q15_flooding_5y_frequency": {
+    0: "Never",
+    1: "Once",
+    2: "2–3 times",
+    3: "4–5 times",
+    4: "More than 5 times"
+},
+
+"q17_floodwater_entered_house_5y": {
+    0: "Never",
+    1: "Once",
+    2: "2–3 times",
+    3: "4–5 times",
+    4: "More than 5 times"
+},
+
+"q18_disaster_increases_illness_risk": {
+    1: "Strongly disagree",
+    2: "Disagree",
+    3: "Neutral",
+    4: "Agree",
+    5: "Strongly agree"
+},
+
+"q19_unsafe_routes_during_flood": {
+    1: "Yes frequently",
+    2: "Yes occasionally",
+    0: "No",
+    9: "Not applicable"
+},
+
+"q20_health_symptoms_after_contact": {
+    1: "Yes",
+    0: "No",
+    9: "Unsure"
+},
+
+"q22_health_problems_increase_after_flood": {
+    1: "Yes",
+    0: "No",
+    9: "Unsure"
+},
+
+"q23_vulnerable_members_more_affected": {
+    1: "Yes",
+    0: "No",
+    8: "Not applicable",
+    9: "Unsure"
+},
+
+"q25_know_fungal_infection": {
+    1: "Yes, know a lot",
+    2: "Yes, know a little",
+    3: "Heard of it, not sure",
+    4: "No, don't know",
+    5: "Know someone who had it",
+    6: "Had it / know it well"
+}
+}
+
+# ============================================================
+# Function - single choice
+# ============================================================
+
+def single_choice_table(columns):
+
+    all_tables = []
+
+    for col in columns:
+
+        labels = codebook.get(col)
+
+        if labels:
+            categories = list(labels.keys())
+            freq = df[col].value_counts().reindex(categories, fill_value=0)
+        else:
+            freq = df[col].value_counts(dropna=False)
+
+        percent = freq / len(df) * 100
+
+        temp = pd.DataFrame({
+            "Question": col,
+            "Response_Code": freq.index,
+            "Response_Label": [
+                labels.get(x, x) if labels else x for x in freq.index
+            ],
+            "Count": freq.values,
+            "Percent": percent.values
+        })
+
+        all_tables.append(temp)
+
+    return pd.concat(all_tables)
+
+
+# ============================================================
+# Function - multiple selections
+# ============================================================
+
+def multi_select_table(question_dict):
+
+    tables = []
+
+    for question, cols in question_dict.items():
+
+        counts = df[cols].sum()
+        percent = df[cols].sum() / len(df) * 100
+
+        clean_labels = [
+            c.replace("q", "")
+             .replace("_", " ")
+             .replace("faure ", "")
+             .replace("klawerdam ", "")
+             .replace("meerlust ", "")
+            for c in cols
+        ]
+
+        temp = pd.DataFrame({
+            "Question": question,
+            "Option_Label": clean_labels,
+            "Selected_n": counts.values,
+            "Percent": percent.values
+        })
+
+        tables.append(temp)
+
+    return pd.concat(tables)
+
+
+# ============================================================
+# Export by theme or category
+# ============================================================
+
+# Demographics
+single_choice_table([
+    "sex",
+    "age_range"
+]).to_excel(writer, sheet_name="Demographics", index=False)
+
+# River Exposure
+pd.concat([
+    single_choice_table([
+        "q1_use_river_if_municipal_available",
+        "q2_past12m_household_use_river",
+        "q13_large_gatherings_frequency",
+        "q14_visitors_use_river_during_gatherings"
+    ]),
+       multi_select_table({
+        "Q3_Municipal_Unavailable": [
+            "q3_municipal_unavailable_drinking",
+            "q3_municipal_unavailable_cooking",
+            "q3_municipal_unavailable_wash_clothes",
+            "q3_municipal_unavailable_personal_washing",
+            "q3_municipal_unavailable_clean_house",
+            "q3_municipal_unavailable_water_garden",
+            "q3_municipal_unavailable_water_veg"
+        ],
+
+        "Q4_Contact_Context": [
+            "q4_contact_seldom",
+            "q4_contact_often",
+            "q4_contact_warm_weather",
+            "q4_contact_flooding",
+            "q4_contact_during_gatherings",
+            "q4_contact_after_gatherings",
+            "q4_contact_never"
+        ],
+
+        "Q12_Children_Contact_Context": [
+            "q12_children_contact_seldom",
+            "q12_children_contact_often",
+            "q12_children_contact_warm_weather",
+            "q12_children_contact_flooding",
+            "q12_children_contact_during_gatherings",
+            "q12_children_contact_after_gatherings",
+            "q12_children_contact_never"
+        ],
+
+        "Q5_Activities": [
+            "q5_activity_swimming",
+            "q5_activity_fishing",
+            "q5_activity_picnics",
+            "q5_activity_walking",
+            "q5_activity_wading_crossing",
+            "q5_activity_none"
+        ]
+    })
+]).to_excel(writer, sheet_name="River_Exposure", index=False)
+
+# Observed Water Quality
+multi_select_table({
+    "Q6_Water_Quality_Problems": [
+        "q6_observed_odour",
+        "q6_observed_discoloured",
+        "q6_observed_visible_pollution",
+        "q6_observed_dead_fish_animals",
+        "q6_observed_foam_surface",
+        "q6_observed_sewage_smell",
+        "q6_observed_none"
+    ]
+}).to_excel(writer, sheet_name="Observed_Water_Quality", index=False)
+
+# Risk Perception
+single_choice_table([
+    "q7_belief_skin_safe",
+    "q8_concern_people_contact",
+    "q9_pollution_events_frequent",
+    "q11_sewer_overflow_concern",
+    "q18_disaster_increases_illness_risk"
+]).to_excel(writer, sheet_name="Risk_Perception", index=False)
+
+# Flood Exposure
+pd.concat([
+    single_choice_table([
+        "q10_flood_infrastructure_affects_supply",
+        "q15_flooding_5y_frequency",
+        "q17_floodwater_entered_house_5y",
+        "q19_unsafe_routes_during_flood"
+    ]),
+    multi_select_table({
+        "Q16_Flood_Source": [
+            "q16_faure_r102_overflow",
+            "q16_faure_retaining_wall_overflow",
+            "q16_faure_old_faure_road_overtopping",
+            "q16_faure_surface_runoff",
+            "q16_faure_property_not_affected",
+            "q16_klawerdam_overflow",
+            "q16_klawerdam_wetland",
+            "q16_klawerdam_river_direct",
+            "q16_klawerdam_property_not_affected",
+            "q16_meerlust_dam",
+            "q16_meerlust_wetland",
+            "q16_meerlust_river_direct",
+            "q16_meerlust_property_not_affected"
+        ]
+    })
+]).to_excel(writer, sheet_name="Flood_Exposure", index=False)
+
+# Health Outcomes
+pd.concat([
+    single_choice_table([
+        "q20_health_symptoms_after_contact",
+        "q22_health_problems_increase_after_flood",
+        "q23_vulnerable_members_more_affected",
+        "q25_know_fungal_infection"
+    ]),
+    multi_select_table({
+        "Q21_Symptoms": [
+            "q21_symptom_skin_rash",
+            "q21_symptom_eye_irritation",
+            "q21_symptom_stomach",
+            "q21_symptom_respiratory",
+            "q21_symptom_infections",
+            "q21_symptom_other"
+        ],
+        "Q24_Immune_Status": [
+            "q24_immune_medical_condition",
+            "q24_immune_medication",
+            "q24_immune_age",
+            "q24_immune_other_factors",
+            "q24_immune_no_but_concerned",
+            "q24_immune_no_never",
+            "q24_immune_not_sure"
+        ]
+    })
+]).to_excel(writer, sheet_name="Health_Outcomes", index=False)
+
+writer.close()
+
+print("Final Prism-ready, fully-labelled workbook created successfully.")
